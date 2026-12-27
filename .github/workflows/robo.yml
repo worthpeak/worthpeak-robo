@@ -1,0 +1,27 @@
+name: robo-worthpeak
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: robo
+  cancel-in-progress: false
+jobs:
+  coletar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node robo.mjs
+        env:
+          WORTHPEAK_BRAPI_TOKEN: ${{ secrets.WORTHPEAK_BRAPI_TOKEN }}
+      - run: |
+          git config user.name "WorthPeak Robo"
+          git config user.email "worthpeak@gmail.com"
+          git add edicao.json
+          git diff --cached --quiet || git commit -m "edicao $(date -u +%FT%TZ)"
+          git push
