@@ -277,26 +277,20 @@ async function collect(prev = empty(), at = Date.now(), get = read, token = "") 
       if (prevPoints.length >= 5) put(code, "tempo", "AwesomeAPI \xB7 c\xE2mbio comercial", url, fxLive(data, code, prevPoints, at));
     }
   });
-  const stocks = { petr4: "PETR4", vale3: "VALE3", itub4: "ITUB4", mglu3: "MGLU3", ...token ? { ibov: "^BVSP", bbdc4: "BBDC4", abev3: "ABEV3" } : {} };
-  for (const [code, symbol] of Object.entries(stocks)) {
-    const attempt = "consulta-" + code;
-    if (at - Date.parse(feeds[attempt] || feeds[code] || "") < 6 * 36e5) {
-      const lastError = prev.errors.find((reason) => reason.split(" ")[0] === code);
-      if (lastError) errors.push(lastError);
-      continue;
-    }
-    feeds[attempt] = checkedAt;
-    await source(code, async () => {
-      const url = "https://brapi.dev/api/quote/" + encodeURIComponent(symbol) + "?range=1mo&interval=1d";
-      put(code, "dia", "brapi \xB7 fechamento D-1", url, stockPoints(JSON.parse(await get(url, token)), symbol, at));
-    });
-  }
+  // Reutiliza somente as séries diárias já coletadas pelo portal.
   await source("pregao", async () => {
-    const symbols = Object.entries(stocks).filter(([code]) => quotes[code] || prev.quotes[code]);
-    if (!symbols.length) throw Error("sem acoes");
-    const url = "https://brapi.dev/api/quote/" + symbols.map(([, s]) => encodeURIComponent(s)).join(",");
-    const data = JSON.parse(await get(url, token));
-    for (const [code, symbol] of symbols) put(code, "dia", "brapi \xB7 preg\xE3o B3", url, stockLive(data, symbol, (quotes[code] || prev.quotes[code]).points, at));
+    const res = await fetch("https://flppihmxqirwrfoxxkrw.supabase.co/functions/v1/worthpeak-edicao", {
+      redirect: "error", signal: AbortSignal.timeout(15000)
+    });
+    if (!res.ok) throw Error("edição indisponível");
+    const edition = await res.json();
+    const daily = Object.fromEntries(Object.entries(edition.quotes).filter(([code,q]) =>
+      ["ibov","petr4","vale3","itub4","mglu3","bbdc4","abev3"].includes(code) && q.kind === "dia"));
+    if (!isEdition({...prev,checkedAt,quotes:daily}) || !(Math.abs(at - Date.parse(edition.checkedAt)) <= 3600000)) throw Error("edição inválida ou antiga");
+    for (const [code,q] of Object.entries(daily)) {
+      if (q.kind === "dia" && Date.parse(q.readAt) <= at &&
+          (!quotes[code] || Date.parse(q.readAt) >= Date.parse(quotes[code].readAt))) quotes[code] = q;
+    }
   });
   if (!ok) return { value: prev, updated: false, errors };
   const value = { version: 1, revision: prev.revision + 1, checkedAt, news: mergeNews(headlines, prev.news), quotes, feeds, errors: errors.sort() };
@@ -315,6 +309,6 @@ try {
   if (isEdition(salvo)) atual = salvo;
 } catch {
 }
-var r = await collect(atual, Date.now(), void 0, process.env.WORTHPEAK_BRAPI_TOKEN || "");
+var r = await collect(atual, Date.now(), void 0, "");
 console.log(JSON.stringify({ ok: r.updated, errors: r.errors, noticias: r.value.news.length, fontes: new Set(r.value.news.map((n) => n.source)).size }));
 if (r.updated) await writeFile("edicao.json", JSON.stringify(r.value));
