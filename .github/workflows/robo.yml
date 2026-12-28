@@ -17,8 +17,6 @@ jobs:
         with:
           node-version: 22
       - run: node robo.mjs
-        env:
-          WORTHPEAK_BRAPI_TOKEN: ${{ secrets.WORTHPEAK_BRAPI_TOKEN }}
       - run: |
           git config user.name "WorthPeak Robo"
           git config user.email "worthpeak@gmail.com"
